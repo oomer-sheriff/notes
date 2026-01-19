@@ -1,49 +1,55 @@
-# API Fundamentals: Paradigms & Design
+# API Fundamentals & Design (Deep Dive)
 
-An API (Application Programming Interface) is a contract that allows different software applications to communicate with each other. This guide covers the major paradigms, their use cases, and design principles.
+The theory behind how machines talk to machines.
 
-## The Core Concept
-Think of an API as a **waiter** in a restaurant.
-*   **You (The Client):** Sitting at the table, you want something (content/data).
-*   **The Kitchen (The Server):** Has the ingredients and cooks the meal (database/logic).
-*   **The Waiter (The API):** Takes your order (Request), tells the kitchen what to do, and brings you the food (Response).
+## 1. The Core Paradigms
 
----
+| Style | Protocol | Format | Use Case | Pros | Cons |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **REST** | HTTP/1.1 | JSON | Public APIs, CRUD apps. | Simple, Cacheable, Universal. | Over-fetching data. |
+| **GraphQL** | HTTP (POST) | JSON | Mobile Apps, Complex Frontends. | Exact data fetching. Single endpoint. | Complex caching, Complexity. |
+| **gRPC** | HTTP/2 | Binary (Protobuf) | Microservices, Internal comms. | Extreme speed, Streaming, Type Safety. | Hard to debug (Binary), Browser support needs proxy. |
+| **WebSockets** | WS/WSS | Any | Chat, Real-time Feeds. | Full Duplex, Low Latency. | Stateful (Hard to scale LB). |
+| **Webhook** | HTTP | JSON | Event Notification ("Payment Received"). | Push (don't poll). | Security (needs signature verification). |
 
-## Overview of API Paradigms
+## 2. Idempotency (Critical Concept)
+An operation is **Idempotent** if applying it multiple times has the same effect as applying it once.
 
-| Paradigm | Key Characteristic | Best For... | Analogy |
-| :--- | :--- | :--- | :--- |
-| **REST** | Resource-based. Uses standard HTTP verbs (GET, POST). | Public APIs, Web Services, Simple CRUD. | Browsing a website. |
-| **GraphQL** | Query-based. Client asks for *exact* data structure. | Complex front-ends, reducing data over-fetching. | Filling out a specific order form. |
-| **gRPC** | Procedure-based using Protocol Buffers. Binary & fast. | Microservices, Internal communication, High performance. | A highly efficient, coded walkie-talkie. |
-| **WebSockets** | Event-based. Two-way persistent connection. | Real-time chat, Live scores, Gaming. | A phone call (line stays open). |
-| **SOAP** | Protocol-based (XML). Strict standards & security. | Enterprise, Banking, Legacy systems. | Sending a certified, sealed letter. |
+*   **Scenario**: User clicks "Pay" -> Network timeout -> User clicks "Pay" again.
+*   **Result**:
+    *   *Non-Idempotent*: User charged twice. (BAD).
+    *   *Idempotent*: System sees "Request ID 123" again, ignores it, returns "Success".
 
----
+| Method | Idempotent? | Safe? (ReadOnly) |
+| :--- | :--- | :--- |
+| `GET` | Yes | Yes |
+| `PUT` | Yes | No |
+| `DELETE` | Yes | No |
+| `POST` | **NO** | No |
 
-## When to Use What?
+*   **How to fix POST**: Use an **Idempotency Key**.
+    1.  Client generates UUID `123`.
+    2.  Sends `POST /charge` with Header `Idempotency-Key: 123`.
+    3.  Server checks Redis: "Have I seen 123?".
+    4.  If yes, return cached response. If no, process and save 123.
 
-### Choose **REST** if:
-*   You want simplicity and standard HTTP caching.
-*   You are building a public API for 3rd party developers.
-*   Your resources are clearly defined (Users, Products, Orders).
+## 3. Pagination Patterns
 
-### Choose **GraphQL** if:
-*   Your frontend needs to query deeply nested data (e.g., User -> Friends -> Posts -> Comments).
-*   You want to avoid multiple round-trips to the server (N+1 problem).
-*   Bandwidth is a concern (Mobile apps).
+### Offset-Based
+*   `GET /items?limit=10&offset=20`
+*   **Pros**: Simple (`SQL: OFFSET 20`).
+*   **Cons**:
+    *   **Performance**: `OFFSET 1000000` is slow (DB scans 1M rows then discards them).
+    *   **Drift**: If a new item is inserted while user is paging, they see duplicates.
 
-### Choose **gRPC** if:
-*   You have microservices talking to each other (East-West traffic).
-*   You need low latency and high throughput.
-*   You are working in a polyglot environment (services in Go, Python, Java).
+### Cursor-Based (Recommended)
+*   `GET /items?limit=10&cursor=last_item_id`
+*   **Pros**: Infinite scale (`WHERE id > last_id`). Consistent.
+*   **Cons**: No "Jump to Page 5". Harder to implement.
 
-### Choose **WebSockets** if:
-*   You need real-time updates (Chat, Stock Tickers).
-*   The server needs to push data to the client without the client asking.
-
-### Choose **SOAP** if:
-*   You require strict ACID transactions.
-*   You need high-level security standards (WS-Security) (common in Finance/Healthcare).
-*   You are integrating with legacy enterprise systems.
+## 4. Rate Limiting Headers
+Be a good citizen. Return these headers.
+*   `X-RateLimit-Limit`: 1000
+*   `X-RateLimit-Remaining`: 999
+*   `X-RateLimit-Reset`: 1600000000 (Unix Timestamp)
+*   If exceeded: Return `429 Too Many Requests`.

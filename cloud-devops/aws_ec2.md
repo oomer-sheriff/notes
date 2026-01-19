@@ -1,41 +1,47 @@
-# AWS EC2 Guide (Elastic Compute Cloud)
+# AWS EC2 Guide (Deep Dive)
 
-EC2 is the backbone of AWS. It provides resizable compute capacity (Virtual Machines) in the cloud.
+Amazon Elastic Compute Cloud (EC2) is the fundamental building block of AWS.
 
-## Core Concepts
+## 1. Instance Families (Choosing the right tool)
 
-### 1. Instances
-These are the Virtual Machines.
-*   **Families**: Optimized for different tasks.
-    *   **T-Series (T3)**: Burstable, General purpose, Cheap. (Good for web servers).
-    *   **C-Series (C6g)**: Compute Optimized. (Good for batch processing).
-    *   **G-Series (G4dn)**: GPU Instances. (Good for AI Inference, VTON).
+| Family | Name | Use Case | Example |
+| :--- | :--- | :--- | :--- |
+| **General Purpose** | **T3, M5** | Web Servers, Microservices, Dev environments. | `t3.micro` (Free tier), `m5.large`. |
+| **Compute Optimized** | **C6g, C7i** | Batch processing, Video encoding, High Performance Computing (HPC). | `c7g.xlarge` (Graviton ARM). |
+| **Memory Optimized** | **R6i, X2** | Databases (Redis, Postgres), Spark clusters. | `r6i.2xlarge`. |
+| **Accelerated** | **G5, P5** | AI Inference (G5), AI Training (P5/H100). | `g5.2xlarge` (A10G). |
 
-### 2. AMI (Amazon Machine Image)
-The "DVD" you install the OS from. You can use standard Ubuntu AMIs, or create your own "Golden Image" with your app pre-installed.
+### T-Series "Burstable" Credit System
+*   **Concept**: T3 instances earn "CPU Credits" when idle. They spend credits when bursting to 100% CPU.
+*   **Risk**: If you run out of credits, CPU is throttled to baseline (e.g., 10%). **Do not use T-series for sustained heavy loads.**
 
-### 3. Pricing Models
-*   **On-Demand**: Pay by the second. Most expensive.
-*   **Reserved**: Commit to 1 or 3 years. ~40-60% discount.
-*   **Spot Instances**: Bid on unused AWS capacity. ~90% discount. **Risk**: AWS can terminate your instance with a 2-minute warning. (Excellent for Stateless Workers / Celery).
+## 2. Pricing Models (Cost Optimization)
 
-## How to use it (Python / Boto3)
+| Model | Discount | Commitment | Flexibility | Use Case |
+| :--- | :--- | :--- | :--- | :--- |
+| **On-Demand** | 0% | None | Max | Spiky / Unpredictable workloads. |
+| **Spot Instances** | **~90%** | None | Low | Stateless workers, CI/CD, Batch jobs. **Can be interrupted with 2 mins notice.** |
+| **Savings Plans** | ~66% | 1 or 3 Years | Med | Committed steady usage ($10/hr commit) across *any* family. |
+| **Reserved Instances** | ~72% | 1 or 3 Years | Low | Specific Instance Type + Region lock-in. (Less popular now vs Savings Plans). |
 
-Library: `boto3`
+## 3. Storage (EBS vs Instance Store)
 
-```python
-import boto3
+*   **EBS (Elastic Block Store)**: Network Drive. Persists after stop/start. Slower.
+*   **Instance Store (NVMe)**: Physically attached SSD. **Ephemeral** (Data lost on stop). Extremely Fast (millions of IOPS). Good for caches.
 
-ec2 = boto3.client('ec2', region_name='us-east-1')
+## 4. User Data (Bootstrapping)
+Shell script that runs **once** on first boot.
 
-# Launch an instance
-instances = ec2.run_instances(
-    ImageId='ami-0c55b159cbfafe1f0', # Ubuntu 20.04
-    InstanceType='t2.micro',
-    MinCount=1,
-    MaxCount=1
-)
-
-instance_id = instances['Instances'][0]['InstanceId']
-print(f"Launched {instance_id}")
+```bash
+#!/bin/bash
+yum update -y
+yum install -y httpd
+systemctl start httpd
+echo "<h1>Hello from User Data</h1>" > /var/www/html/index.html
 ```
+*   **Cloud-Init**: The standard multi-distro tool that executes this script.
+
+## 5. Metadata Service (IMDSv2)
+How an instance knows about itself.
+*   `curl http://169.254.169.254/latest/meta-data/instance-id`
+*   **Security Risk**: SSRF attacks can steal IAM credentials via this URL. **Always enforce IMDSv2** (Session Token required).

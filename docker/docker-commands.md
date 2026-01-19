@@ -1,77 +1,63 @@
-# Essential Docker Commands
+# Docker Command Reference (Cheatsheet)
 
-## Container Management
+Quick reference for essential Docker operations.
 
-| Command | Description |
-|---------|-------------|
-| `docker ps` | List running containers |
-| `docker ps -a` | List all containers (including stopped) |
-| `docker run <image>` | Create and start a container |
-| `docker start <container>` | Start a stopped container |
-| `docker stop <container>` | Stop a running container |
-| `docker restart <container>` | Restart a container |
-| `docker rm <container>` | Remove a container |
-| `docker logs <container>` | View container logs |
-| `docker logs -f <container>` | Follow container logs (live) |
-| `docker exec -it <container> bash` | Open a shell inside a running container |
-
-## Image Management
+## 1. Lifecycle (Start/Stop)
 
 | Command | Description |
-|---------|-------------|
-| `docker images` | List all images |
-| `docker pull <image>` | Download an image |
-| `docker build -t <name> .` | Build an image from Dockerfile |
-| `docker rmi <image>` | Remove an image |
-| `docker tag <image> <new-tag>` | Tag an image |
+| :--- | :--- |
+| `docker run -d --name myapp -p 80:80 nginx` | Run container in background, map port 80. |
+| `docker run -it ubuntu bash` | Run interactive terminal inside container. |
+| `docker run --rm busybox` | Run and **automatically delete** container after exit. |
+| `docker stop <id>` | Graceful stop (SIGTERM). |
+| `docker kill <id>` | Force stop (SIGKILL). |
+| `docker restart <id>` | Stop and Start. |
 
-## Cleanup Commands
-
-| Command | Description |
-|---------|-------------|
-| `docker system df` | Show disk usage |
-| `docker system prune` | Remove unused data (stopped containers, dangling images, networks) |
-| `docker system prune -a` | Remove ALL unused data (including unused images) |
-| `docker image prune` | Remove dangling images |
-| `docker container prune` | Remove stopped containers |
-| `docker volume prune` | Remove unused volumes |
-| `docker builder prune` | Clear build cache |
-
-## Docker Compose
+## 2. Information & Logs
 
 | Command | Description |
-|---------|-------------|
-| `docker compose up` | Start services |
-| `docker compose up -d` | Start services in background |
-| `docker compose down` | Stop and remove services |
-| `docker compose logs` | View logs |
-| `docker compose build` | Build/rebuild services |
-| `docker compose ps` | List containers |
+| :--- | :--- |
+| `docker ps -a` | List all containers (running and stopped). |
+| `docker images` | List downloaded images. |
+| `docker logs -f <id>` | Follow log output (tail). |
+| `docker inspect <id>` | Show low-level JSON details (IP, Mounts, Env Vars). |
+| `docker stats` | Live stream of CPU/RAM usage. |
+| `docker diff <id>` | Show file changes in container filesystem. |
 
-## Volumes & Networks
+## 3. Execution & Debugging
 
 | Command | Description |
-|---------|-------------|
-| `docker volume ls` | List volumes |
-| `docker volume create <name>` | Create a volume |
-| `docker network ls` | List networks |
-| `docker network create <name>` | Create a network |
+| :--- | :--- |
+| `docker exec -it <id> bash` | Shell **into** a running container. |
+| `docker cp foo.txt <id>:/tmp/` | Copy file host -> container. |
+| `docker cp <id>:/tmp/bar.txt .` | Copy file container -> host. |
+| `docker history <image>` | Show layers of an image. |
 
-## Useful Flags
+## 4. Cleanup (Space Management)
+**Warning**: These are destructive.
 
-- `-d` — Run in detached mode (background)
-- `-it` — Interactive terminal
-- `-p 8080:80` — Map host port 8080 to container port 80
-- `-v /host:/container` — Mount a volume
-- `--rm` — Remove container after it exits
-- `--name` — Assign a name to the container
+| Command | Description |
+| :--- | :--- |
+| `docker system prune` | Remove stopped containers, unused networks, and dangling images. |
+| `docker system prune -a` | Remove ALL unused images (even tagged ones). |
+| `docker volume prune` | Remove unused volumes. (DATA LOSS RISK). |
+| `docker rmi <image>` | Remove specific image. |
+| `docker rm <id>` | Remove specific container. |
 
-## Quick Cleanup
+## 5. Building
 
-```bash
-# See what's using space
-docker system df
+| Command | Description |
+| :--- | :--- |
+| `docker build -t myapp:v1 .` | Build image from Dockerfile in current dir. |
+| `docker build -f Dockerfile.dev .` | Build using specific file name. |
+| `docker build --no-cache .` | Rebuild everything from scratch (ignore layer cache). |
 
-# Nuclear option - clears everything unused
-docker system prune -a --volumes
-```
+## 6. Docker Compose
+
+| Command | Description |
+| :--- | :--- |
+| `docker-compose up -d` | Start services in background. |
+| `docker-compose down` | Stop and remove containers/networks. |
+| `docker-compose down -v` | Stop, remove containers, AND **delete volumes**. |
+| `docker-compose logs -f` | Tail logs of all services. |
+| `docker-compose build` | Rebuild images. |

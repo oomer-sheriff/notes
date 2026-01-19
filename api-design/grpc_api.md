@@ -1,58 +1,73 @@
-# gRPC Guide (gRPC Remote Procedure Call)
+# gRPC Guide (Deep Dive)
 
-gRPC is a high-performance open-source RPC framework developed by Google. It uses **HTTP/2** for transport and **Protocol Buffers (Protobuf)** as the interface description language.
+gRPC (Google Remote Procedure Call) is a high-performance framework. It uses **HTTP/2** for transport and **Protocol Buffers** (Protobuf) for serialization.
 
-## Core Concepts
+## 1. Protocol Buffers (The Contract)
+Instead of JSON, you define a strict schema in a `.proto` file.
+*   **Binary**: Faster to serialize/parse than JSON. Smaller payload.
+*   **Backward Compatibility**: Fields are numbered. You can add new fields without breaking old clients (they just ignore numbers they don't know).
 
-### 1. Protocol Buffers (Protobuf)
-Instead of JSON (text), gRPC sends data as **binary**.
-*   You define your data structure in a `.proto` file.
-*   This is strictly typed and compiled into code (Python, Go, Java, etc.).
-*   **Advantage**: Much smaller payload size and faster serialization/deserialization than JSON.
+### Example `.proto`
+```protobuf
+service PaymentService {
+  rpc ProcessPayment (PaymentRequest) returns (PaymentResponse);
+  rpc StreamTransactions (User) returns (stream Transaction);
+}
 
-### 2. HTTP/2
-gRPC takes advantage of HTTP/2 features:
-*   **Multiplexing**: Send multiple requests over a single TCP connection concurrently.
-*   **Header Compression**: Saves bandwidth.
-*   **Streaming**: Native support for streaming data (Server->Client, Client->Server, or Bi-directional).
+message PaymentRequest {
+  string user_id = 1;
+  int32 amount = 2;
+}
+```
 
-## How it Works
+## 2. Streaming Patterns
+gRPC's superpower. Thanks to HTTP/2, you can keep the connection open.
 
-1.  **Define the Service (`.proto`)**:
-    ```protobuf
-    syntax = "proto3";
+| Type | Description | Use Case |
+| :--- | :--- | :--- |
+| **Unary** | Classic Request/Response. | Simple API calls. |
+| **Server Streaming** | Client sends 1 request, Server sends N responses. | Live Stock Ticker, Video Stream, Large List Download. |
+| **Client Streaming** | Client sends N messages, Server waits and sends 1 response. | IoT Sensor Uploading logs, File Upload. |
+| **Bidirectional** | Both send N messages anytime. | Real-time Chat, Multiplayer Game state. |
 
-    service Greeter {
-      rpc SayHello (HelloRequest) returns (HelloReply) {}
-    }
+## 3. Interceptors (Middleware)
+How to handle Auth, Logging, and Tracing in gRPC.
+*   Like Python Decorators or Express.js Middleware.
+*   **Client Interceptor**: Runs before request leaves client (e.g., attach Auth Token).
+*   **Server Interceptor**: Runs before handler (e.g., Validate Token, Start Timer).
 
-    message HelloRequest {
-      string name = 1;
-    }
+## 4. Error Handling
+gRPC has its own status codes, distinct from HTTP.
 
-    message HelloReply {
-      string message = 1;
-    }
-    ```
+| Code | HTTP Equivalent | Meaning |
+| :--- | :--- | :--- |
+| **OK (0)** | 200 | Success. |
+| **INVALID_ARGUMENT (3)** | 400 | Bad Input. |
+| **NOT_FOUND (5)** | 404 | Resource missing. |
+| **ALREADY_EXISTS (6)** | 409 | Conflict. |
+| **UNAUTHENTICATED (16)** | 401 | No Token. |
+| **RESOURCE_EXHAUSTED (8)** | 429 | Rate Limit / Quota. |
+| **UNAVAILABLE (14)** | 503 | Server down / Maintenance. |
 
-2.  **Generate Code**:
-    Run the `protoc` compiler to generate client and server code in your language of choice.
+## 5. Metadata
+The "Headers" of gRPC.
+*   Sent as Key-Value pairs.
+*   Used for Authentication (`Authorization: Bearer ...`) and Tracing IDs.
 
-3.  **Call functions**:
-    The client calls `client.SayHello()` like it's a local function, but it executes on the server.
+## 6. Python Example
 
-## API Styles in gRPC
+```python
+import grpc
+import payment_pb2
+import payment_pb2_grpc
 
-1.  **Unary**: Standard Request -> Response (Like REST).
-2.  **Server Streaming**: Request -> Stream of Responses (e.g., getting a long list or status updates).
-3.  **Client Streaming**: Stream of Requests -> One Response (e.g., uploading a large file).
-4.  **Bi-directional Streaming**: Stream <-> Stream (e.g., live chat).
-
-## When to use gRPC?
-1.  **Microservices**: Connection between internal services (East-West traffic). Low latency is critical here.
-2.  **Polyglot Environments**: If Service A is Python and Service B is Go, gRPC generates the strict interface code for both, preventing "schema drift".
-3.  **Low Latency**: Gaming, real-time communication, or IoT where byte-size matters.
-
-## Cons (Why NOT to use it)
-*   **Browser Support**: Browsers don't natively speak gRPC. You need a proxy like `gRPC-Web`.
-*   **Human Readability**: You can't just `curl` or inspect the traffic easily because it's binary. You need special tools (like `grpcurl`).
+# Client Code
+def run():
+    with grpc.insecure_channel('localhost:50051') as channel:
+        stub = payment_pb2_grpc.PaymentServiceStub(channel)
+        
+        # Async Generator for Streaming
+        responses = stub.StreamTransactions(payment_pb2.User(id="123"))
+        for txn in responses:
+            print(f"Received: {txn.amount}")
+```

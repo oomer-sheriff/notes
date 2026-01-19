@@ -1,154 +1,142 @@
-# Linux Commands & Shell Scripting Guide
+# Linux Commands & Shell Scripting Guide (Deep Dive)
 
-This guide covers essential Linux commands for navigating and managing your system, followed by the basics of shell scripting to automate tasks.
+This guide covers everything from basic navigation to advanced system administration and robust shell scripting.
 
 ## Part 1: Essential Linux Commands
 
 ### 1. File & Directory Management
-Navigating and manipulating the file system.
 
-| Command | Description | Why use it? |
-| :--- | :--- | :--- |
-| `ls` | Lists files and directories. (Try `ls -la` for hidden files and details). | To see what's in the current directory. |
-| `cd <path>` | Changes current directory. | To move around the filesystem. |
-| `pwd` | Print Working Directory. | To know exactly where you are in the directory tree. |
-| `mkdir <name>` | Creates a new directory. | To organize files into folders. |
-| `rm <file>` | Removes a file. (Use `rm -r <dir>` for directories). | To delete unwanted files. **Be careful!** |
-| `cp <src> <dest>` | Copies files or directories. | To duplicate data or make backups. |
-| `mv <src> <dest>` | Moves or renames files. | To organize files or change their names. |
-| `touch <file>` | Creates an empty file or updates timestamp. | To quickly create a placeholder file. |
+| Command | Usage | Description | Why use it? |
+| :--- | :--- | :--- | :--- |
+| `ls` | `ls -lah` | List all files, human-readable size. | Quick directory scan. |
+| `cd` | `cd -` | Switch to *previous* directory. | Fast toggling between two folders. |
+| `find` | `find . -name "*.log" -mtime +7` | Find files older than 7 days. | Powerful search based on metadata. |
+| `ln` | `ln -s /path/to/file linkname` | Create a symbolic link. | File aliasing without copying data. |
+| `tar` | `tar -czvf archive.tar.gz folder/` | Compress folder (Create, Gzip, Verbose, File). | Backups and archiving. |
+| `rsync` | `rsync -avz src/ dest/` | Sync files efficiently. | robust copying over network/ssh. Resume capability. |
 
-### 2. Viewing & Editing Files
-Reading and creating content.
+### 2. Text Processing (The Power Tools)
 
-| Command | Description | Why use it? |
-| :--- | :--- | :--- |
-| `cat <file>` | Prints the whole file content to terminal. | To view short files quickly. |
-| `less <file>` | detailed view of file content, allows scrolling. | To read large files without flooding the terminal. |
-| `head <file>` / `tail <file>` | Shows the first/last 10 lines. | To check structure or see latest log entries. |
-| `grep <pattern> <file>` | Searches for text within files. | To find specific keywords or errors in logs. |
-| `nano <file>` | Opens a simple text editor. | To edit config files or scripts directly in terminal. |
+| Command | Usage | Description | Why use it? |
+| :--- | :--- | :--- | :--- |
+| `grep` | `grep -r "error" /var/log` | Recursive search for text. | Debugging logs across many files. |
+| `awk` | `awk '{print $2}' file.txt` | Column extraction tool. | Parsing structured data (like CSV or logs). |
+| `sed` | `sed -i 's/foo/bar/g' file.txt` | Stream Editor. Replace text in-place. | Automated config updates. |
+| `cut` | `cut -d',' -f1 file.csv` | Extract selections from each line. | Simple processing of delimited files. |
+| `sort` | `sort -n | uniq -c` | Sort and count unique lines. | Frequency analysis of logs. |
+| `xargs` | `find . -name "*.py" | xargs rm` | Pass output as arguments to next command. | Batch operations on search results. |
 
-### 3. Permissions & Ownership
-Managing who can do what.
+### 3. Permissions & User Management
 
-| Command | Description | Why use it? |
-| :--- | :--- | :--- |
-| `chmod <perm> <file>` | Changes file permissions (e.g., `chmod +x script.sh`). | To make scripts executable or secure files. |
-| `chown <user>:<group> <file>` | Changes file owner and group. | To fix permission denied errors. |
-| `sudo <command>` | Runs command as superuser (admin). | To perform system-level tasks (installing apps, etc.). |
+| Command | Usage | Description | Why use it? |
+| :--- | :--- | :--- | :--- |
+| `chmod` | `chmod 755 script.sh` | Read(4)+Write(2)+Exec(1). Owner=7, Group=5, Others=5. | Securing executable scripts. |
+| `chown` | `chown user:group file` | Change ownership. | Fixing "Permission Denied" errors. |
+| `umask` | `umask 022` | Set default permissions for new files. | Security baseline. |
+| `sudo` | `sudo !!` | Run the *last* command with sudo. | Fixing "I forgot sudo". |
 
 ### 4. System Monitoring & Processes
-Checking health and performance.
 
-| Command | Description | Why use it? |
-| :--- | :--- | :--- |
-| `top` or `htop` | Shows running processes and resource usage in real-time. | To identify what's slowing down your system. |
-| `ps aux` | Lists all running processes. | To find a specific background job ID. |
-| `kill <PID>` | Terminates a process by ID. | To stop a frozen or runaway program. |
-| `df -h` | Shows disk space usage. | To check if your drive is full. |
-| `free -h` | Shows memory (RAM) usage. | To check how much RAM is available. |
+| Command | Usage | Description | Why use it? |
+| :--- | :--- | :--- | :--- |
+| `top` / `htop`| `htop` | Interactive process viewer. | visual CPU/RAM usage. |
+| `ps` | `ps aux | grep python` | Snapshot of current processes. | Finding PID of a specific script. |
+| `kill` | `kill -9 <PID>` | Force kill (SIGKILL). | Stopping frozen applications. |
+| `lsof` | `lsof -i :8000` | List Open Files (and ports). | "What is using port 8000?" |
+| `nice` | `nice -n 10 ./backup.sh` | Run with lower priority. | Don't slow down the main server for backups. |
+| `free` | `free -h` | RAM usage. | Checking OOM status. |
+| `df` | `df -h` | Disk Free space. | verifying disk capacity. |
+| `du` | `du -sh folder/` | Disk Usage of a folder. | "Why is my disk full? Which folder is big?" |
 
 ### 5. Networking
-Connecting to the world.
 
-| Command | Description | Why use it? |
-| :--- | :--- | :--- |
-| `ping <host>` | Sends packets to check connectivity. | To verify if a server or website is reachable. |
-| `curl <url>` | Transfers data from or to a server. | To test APIs or download files. |
-| `wget <url>` | Downloads files from the internet. | To download installers or datasets. |
-| `ssh <user>@<host>` | Secure Shell. Connects to a remote machine. | To manage a server remotely. |
+| Command | Usage | Description | Why use it? |
+| :--- | :--- | :--- | :--- |
+| `curl` | `curl -I https://google.com` | Fetch headers only. | Debugging API status/cache headers. |
+| `wget` | `wget -c <url>` | Download file with resume support. | Downloading large datasets. |
+| `netstat` | `netstat -tulpn` | Show listening ports/sockets. | Debugging connection issues. |
+| `ss` | `ss -ltnp` | Modern replacement for netstat. | Faster socket statistics. |
+| `dig` | `dig google.com` | DNS lookup. | Debugging DNS propagation. |
+| `nc` | `nc -l 8080` | Netcat (Swiss army knife). | Quick TCP server/client testing. |
+| `scp` | `scp file user@host:/path` | Secure Copy (over SSH). | Transferring files between servers. |
 
 ---
 
-## Part 2: Shell Scripting Basics
+## Part 2: Advanced Shell Scripting (Bash)
 
-Shell scripting allows you to chain commands together to automate complex tasks.
+### 1. The Header (Shebang & Safe Mode)
+Always start your production scripts like this:
 
-### 1. The Shebang
-Every script starts with a "shebang" line.
 ```bash
 #!/bin/bash
+set -euo pipefail
+# -e: Exit immediately if a command fails.
+# -u: Treat unset variables as an error.
+# -o pipefail: Pipeline fails if ANY command fails (not just the last one).
 ```
-**Why?** It tells the system which interpreter to use to run the script.
 
-### 2. Variables
-Store data for reuse.
+### 2. Variables & Expansion
+
 ```bash
 name="Oomer"
-echo "Hello, $name!"
+echo "${name}'s Project"  # Proper variable expansion
+default=${1:-"default_value"}  # Use argument $1, or "default_value" if empty
 ```
-**Why?** To avoid hardcoding values and make scripts dynamic.
 
-### 3. Input & Output
-Interacting with the user or files.
+### 3. Arrays
+
 ```bash
-echo "What is your name?"
-read user_name
-echo "Nice to meet you, $user_name"
+servers=("web01" "web02" "db01")
+
+for server in "${servers[@]}"; do
+    echo "Pinging $server..."
+done
 ```
-**Why?** To make interactive tools.
 
-### 4. Conditionals (If/Else)
-Making decisions based on content.
+### 4. Input & Logic
+
 ```bash
-if [ -f "config.txt" ]; then
-    echo "Config file exists."
+read -p "Continue? (y/n) " choice
+if [[ "$choice" == "y" || "$choice" == "Y" ]]; then
+    echo "Proceeding..."
+elif [ -f "/tmp/lockfile" ]; then
+    echo "Lockfile exists!"
 else
-    echo "Config file missing!"
+    echo "Aborted."
 fi
 ```
-**Why?** To handle errors or checks (e.g., "only run if file exists").
+*Note: Use `[[ double brackets ]]` for more powerful comparisons.*
 
-### 5. Loops
-Repeating actions.
+### 5. Functions & Error Handling
 
-**For Loop** (Iterate over a list):
 ```bash
-for file in *.txt; do
-    echo "Processing $file..."
-    mv "$file" "$file.bak"
-done
-```
-**Why?** To batch process files (e.g., rename 100 images).
-
-**While Loop** (Run while a condition is true):
-```bash
-count=1
-while [ $count -le 5 ]; do
-    echo "Count: $count"
-    ((count++))
-done
-```
-**Why?** To run background monitors or retry operations.
-
-### 6. Functions
-Reusable blocks of code.
-```bash
-log_message() {
-    echo "[$(date +'%Y-%m-%d %H:%M:%S')] $1"
+log() {
+    local level=$1
+    shift
+    echo "[$(date +'%Y-%m-%d %H:%M:%S')] [$level] $*"
 }
 
-log_message "System started."
-log_message "Error detected."
-```
-**Why?** To keep code clean and organized.
+cleanup() {
+    echo "Cleaning up temp files..."
+    rm -f /tmp/myscript.tmp
+}
 
-### 7. Exit Codes
-Communicating success or failure.
-- `exit 0` = Success
-- `exit 1` (or non-zero) = Error
+# Trap signal: Run cleanup function if script exits or is killed
+trap cleanup EXIT
+
+log "INFO" "Starting backup..."
+```
+
+### 6. Process Substitution & Redirection
 
 ```bash
-if [ -z "$1" ]; then
-    echo "Error: No argument provided."
-    exit 1
-fi
-```
-**Why?** So other scripts or CI/CD pipelines know if your script failed.
+# Redirect functionality
+./script.sh > output.log 2>&1  # stdout and stderr to file
+./script.sh &                  # Run in background
 
-### How to Run a Script
-1. Create file: `nano myscript.sh`
-2. Write code.
-3. Make executable: `chmod +x myscript.sh`
-4. Run it: `./myscript.sh`
+# Process Substitution (Treat command output as a file)
+diff <(ls dir1) <(ls dir2)
+```
+
+### 7. Debugging
+*   Run with `bash -x script.sh` to print every command before executing it.

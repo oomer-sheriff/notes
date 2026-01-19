@@ -1,48 +1,43 @@
-# RAG, Vector Search & Embeddings
+# RAG & Vector Search (Deep Dive)
 
-Retrieval-Augmented Generation (RAG) combines the power of LLMs with external, private data.
+Retrieval-Augmented Generation: Giving the LLM a textbook so it stops hallucinating.
 
-## 1. Vector Embeddings
-Before we search, we need to convert text into numbers.
-*   **What**: An embedding is a dense vector (list of floats, e.g., `[0.1, -0.5, 0.8...]`) representing semantic meaning.
-*   **Why**: "King" - "Man" + "Woman" ≈ "Queen". Math works on meaning.
-*   **Models**: `sentence-transformers` (e.g., `all-MiniLM-L6-v2`) is a popular local library for generating these.
+## 1. The Pipeline: Naive vs Advanced
 
-## 2. Vector Databases
- specialized DBs to store and search these vectors efficiently.
+### Naive RAG
+1.  Chunk Text.
+2.  Embed chunks (Cosine Similarity).
+3.  Query: "What is X?" -> Find top 3 chunks.
+4.  Answer: "Based on [Chunks], X is..."
 
-### pgvector (PostgreSQL)
-*   **What**: An extension for Postgres.
-*   **Why**: If you already use Postgres, you don't need a separate DB. Keeps relational data and vectors together.
-*   **How**:
-    ```sql
-    CREATE EXTENSION vector;
-    CREATE TABLE items (id bigserial PRIMARY KEY, embedding vector(384));
-    SELECT * FROM items ORDER BY embedding <-> '[...]' LIMIT 5; -- KNN search
-    ```
+### Advanced RAG Techniques
 
-### ClickHouse (ClickHouse Vector Search)
-*   **What**: A columnar OLAP database known for speed. It added vector search.
-*   **Why**: Extreme performance on massive datasets. Good for analytics + search.
+#### A. Hybrid Search (Keyword + Vector)
+*   **Problem**: "Who is Oomer?" (Vector search is good). "Error code 503" (Vector search fails, keywords are exact).
+*   **Solution**: Run BM25 (Keyword) AND Dense Retrieval (Vector). **Reciprocal Rank Fusion (RRF)** combines the results.
 
-## 3. RAG Architecture (Retrieval-Augmented Generation)
-1.  **Ingest**: Read PDFs/Docs -> Chunk them (split into small pieces) -> Embed -> Store in DB.
-2.  **Retrieve**: User Query -> Embed Query -> Search DB for top K similar chunks.
-3.  **Generate**: Feed chunks + Query to LLM ("Answer the query using these chunks").
+#### B. Re-ranking (The Judge)
+*   **Problem**: Vector search is fast (Approximate) but dumb. It retrieves top 50 candidates.
+*   **Solution**: Use a **Cross-Encoder** (Slow, Accurate) to re-score the top 50.
+    *   *Step 1*: Retrieve 50 docs via Vector DB (0.01s).
+    *   *Step 2*: Re-ranker model reads all 50 + Query and sorts them (0.5s).
+    *   *Step 3*: Give top 5 to LLM.
 
-### Advanced RAG Techniques (from your resume)
+#### C. HyDE (Hypothetical Document Embeddings)
+*   **Logic**: Users ask bad questions. "Login error".
+*   **Step 1**: Ask LLM to *hallucinate* an answer. "Login errors are caused by..."
+*   **Step 2**: Embed the *hallucination*.
+*   **Step 3**: Search for documents similar to the hallucination. (Matches better than the short query).
 
-#### A. Hybrid Search
-*   **Problem**: Semantic search misses exact keywords (e.g., SKU numbers, names).
-*   **Solution**: Combine **Vector Search** (Semantic) + **Keyword Search** (BM25/TF-IDF).
-*   **Re-ranking**: Take top 50 results from both, run them through a "Cross-Encoder" model to re-score them accurately, pick top 5.
+#### D. Parent-Child Chunking
+*   **Index**: Small chunks (100 words) for high precision search.
+*   **Retrieve**: The *Parent* chunk (1000 words) to give the LLM more context.
 
-#### B. Contextual Chunking
-*   **Problem**: Splitting text blindly breaks context.
-*   **Solution**: Intelligent splitting.
-    *   *RecursiveCharacterTextSplitter*: Splits by paragraphs, then sentences.
-    *   *Semantic Chunking*: Splits when the topic changes (based on cosine similarity).
+## 2. Vector Databases (Deep Dive)
 
-#### C. Latency Monitoring (Arize / Opik)
-*   **Why**: LLMs are slow. You need to know *where* the time goes (Retrieval? LLM Generation? Network?).
-*   **Arize**: Observability platform to track embedding drift and retrieval quality.
+| DB | Type | Pros | Cons |
+| :--- | :--- | :--- | :--- |
+| **Pinecone** | Managed | Easy, Serverless. | Expensive, Closed Source. |
+| **pgvector** | Postgres Ext | ACID, JOINS, familiar. | Slower than specialized DBs. |
+| **Qdrant** | Specialized (Rust) | Fast, Filtering is great. | Yet another infrastructure piece. |
+| **Chroma** | Local / Embedded | Runs in Python RAM. Great for dev. | Not for production scale. |

@@ -1,40 +1,51 @@
-# AWS ALB Guide (Application Load Balancer)
+# AWS ALB Guide (Deep Dive)
 
-ALB is a Layer 7 load balancer that routes HTTP/HTTPS traffic to targets (EC2 instances, Containers, IP addresses).
+The Application Load Balancer (ALB) operates at Layer 7 (HTTP/HTTPS) to route traffic to targets (EC2, Lambda, Containers).
 
-## Core Concepts
+## 1. Routing Algorithms
 
-### 1. Listeners & Rules
-*   **Listener**: Checks for connection requests (e.g., Port 443 HTTPS).
-*   **Rules**: "If path is `/api/*`, go to Backend Target Group. If path is `/*`, go to Frontend Target Group."
+*   **Round Robin**: Default. Distributes requests evenly.
+*   **Least Outstanding Requests**: Routes to the target with fewest pending requests. Best for workloads where processing time varies (e.g., Image processing).
 
-### 2. Target Groups
-A logical grouping of targets (Servers).
-*   **Health Checks**: The ALB pings `/health` every 30s. If an instance fails, ALB stops sending traffic to it (Self-Healing).
+## 2. Listeners & Rules (The Logic)
 
-## Why use it?
-1.  **High Availability**: No Single Point of Failure. If Server A crashes, ALB routes to Server B.
-2.  **SSL Termination**: You install your SSL Certificate (ACM) on the ALB, not on every single server.
-3.  **Auto-Scaling Integration**: When Auto-Scaling adds a new server, it automatically registers it with the ALB.
+A Listener checks connection requests (e.g., HTTPS on 443). Rules decide where to send them.
 
-## How to use it (Terraform snippet)
+| Rule Type | Logic | Example |
+| :--- | :--- | :--- |
+| **Path-Based** | `IF Path is /api/*` | Route to `Backend-TG`. |
+| **Host-Based** | `IF Host is admin.site.com` | Route to `Admin-TG`. |
+| **Query String** | `IF Query param debug=true` | Route to `Debug-TG`. |
+| **Weight** | `50% to v1, 50% to v2` | **Blue/Green Deployment** or Canary testing. |
+| **Redirect** | `IF Port is 80` | Redirect to `HTTPS://#{host}:443` (HTTP to HTTPS). |
+| **Fixed Response** | `IF Path is /maintenance` | Return `503 Service Unavailable` with JSON body. (Maintenance mode without a server). |
+
+## 3. SSL/TLS Termination (ACM)
+Don't install certificates on your servers. Install them on the ALB.
+*   **ACM (AWS Certificate Manager)**: Free public certificates. Auto-renewed.
+*   **Termination**: ALB decrypts HTTPS -> Inspects Request -> Re-encrypts (or sends plain HTTP) to backend. Saves CPU on backend.
+
+## 4. Sticky Sessions (Session Affinity)
+*   **Problem**: User logs in on Server A. Next request goes to Server B (who doesn't know they are logged in).
+*   **Solution**: Enable Stickiness. ALB sets a cookie (`AWSALB`). Future requests with that cookie go to the *same* server.
+*   **Duration**: Configurable (e.g., 1 hour).
+
+## 5. Terraform Example (Complete)
 
 ```hcl
-resource "aws_lb" "main" {
-  name               = "my-alb"
-  internal           = false
-  load_balancer_type = "application"
-  subnets            = [aws_subnet.public_a.id, aws_subnet.public_b.id]
-}
+resource "aws_lb_listener_rule" "api_rule" {
+  listener_arn = aws_lb_listener.https.arn
+  priority     = 100
 
-resource "aws_lb_listener" "http" {
-  load_balancer_arn = aws_lb.main.arn
-  port              = "80"
-  protocol          = "HTTP"
-
-  default_action {
+  action {
     type             = "forward"
-    target_group_arn = aws_lb_target_group.app.arn
+    target_group_arn = aws_lb_target_group.backend.arn
+  }
+
+  condition {
+    path_pattern {
+      values = ["/api/*"]
+    }
   }
 }
 ```

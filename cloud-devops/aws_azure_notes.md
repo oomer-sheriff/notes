@@ -1,31 +1,63 @@
-# Cloud Services (AWS & Azure)
+# Cloud DevOps & Migration (Deep Dive)
 
-Notes on the cloud technologies mentioned in your experience.
+Strategies for Cloud Management, Migration, and Infrastructure as Code (IaC).
 
-## 1. AWS (Amazon Web Services)
+## 1. The Migration Strangler Pattern
+How to move from Monolith (On-Prem) to Microservices (Cloud) without stopping business.
 
-### EC2 (Elastic Compute Cloud)
-*   **What**: Virtual Servers in the cloud.
-*   **Use Case**: Hosting your backend applications, workers, or databases.
+1.  **Identify**: Find an "Edge" service (e.g., Email Notifications).
+2.  **Redirect**: Setup a Load Balancer (ALB). Route ` /email` to the New Cloud Service. Route `/*` to the Old Legacy System.
+3.  **Verify**: Ensure Cloud Service works.
+4.  **Strangle**: Repeat for "Billing", "Users", etc.
+5.  **Kill**: When the Legacy System does nothing, shut it down.
 
-### ALB (Application Load Balancer)
-*   **What**: Distributes incoming application traffic across multiple targets (EC2 instances).
-*   **Layer 7**: Works at the Application layer (HTTP/HTTPS). Can route based on path (`/api` vs `/static`).
-*   **Why**: High Availability. If one EC2 crashes, ALB stops sending traffic to it.
+## 2. Infrastructure as Code (Terraform)
+Never click in the Console. Code is reproducible.
 
-### Auto-Scaling Groups (ASG)
-*   **What**: Automatically adds or removes EC2 instances based on demand.
-*   **Policy**: "If CPU > 70% for 5 mins, add 2 instances."
-*   **Benefit**: Handle traffic spikes (3x traffic) without crashing, and save money at night by scaling down.
+### State Management
+*   **The State File (`.tfstate`)**: Terraform's memory of what it created (`ID: i-12345`).
+*   **Remote State**: Store this in **S3 + DynamoDB (Locking)**.
+    *   *Why?* If Oomer and Alice run deploy at the same time, DynamoDB locks the state so they don't corrupt it.
 
-## 2. Microsoft Azure
+### Module Structure (Best Practice)
+Don't write one giant `main.tf`.
 
-### Azure Document Intelligence (formerly Form Recognizer)
-*   **What**: AI service to extract text, key-value pairs, tables, and structures from documents (PDFs, Images).
-*   **Use Case**: Parsing financial releases and invoices.
-*   **Why**: Generic OCR (Tesseract) is dumb. it just gives text soup. Document Intelligence understands *structure* ("This text is inside a table column named 'Total'").
+```text
+/modules
+  /vpc       # Generic VPC logic
+  /ec2       # Generic EC2 logic
+/env
+  /dev
+    main.tf  # Uses modules with "small" variables
+  /prod
+    main.tf  # Uses modules with "large" variables
+```
 
-### Migration (Azure to AWS)
-*   **Strategy**: "Lift and Shift" vs "Re-architecting".
-*   **Why move?**: Cost savings (Spot instances), better service availability, or ecosystem preference.
-*   **Challenge**: Data Transfer Latency and rewriting IAC (Infrastructure as Code) scripts (ARM Templates -> Terraform/CloudFormation).
+### Example: Terraform "Count" vs "For_Each"
+*   **Count**: `count = 3`. Creates `instance[0], instance[1]`.
+    *   *Risk*: If you delete `instance[0]`, Terraform might destroy *everything* to shift indices.
+*   **For_Each**: `for_each = output_of_set`. Creates `instance["web"]`.
+    *   *Benefit*: Safer. Use `for_each` whenever possible.
+
+## 3. High Availability (HA) & Disaster Recovery (DR)
+
+### HA (Active-Active)
+System is always running in 2+ zones.
+*   **Multi-AZ**: Database Master in Zone A, Slave in Zone B.
+*   **Auto-Scaling**: Minimum 2 servers, spread across zones.
+
+### DR (Active-Passive)
+What if the *entire region* (us-east-1) burns down?
+*   **Pilot Light**: Database data is replicated to `us-west-2`. Servers are OFF. In emergency, turn servers ON. (Cheap, slower recovery).
+*   **Warm Standby**: Database and minimal servers are running in `us-west-2`. (Expensive, fast recovery).
+
+## 4. Azure vs AWS Terminology Mapping
+
+| Concept | AWS | Azure |
+| :--- | :--- | :--- |
+| **VM** | EC2 | Virtual Machine |
+| **Serverless** | Lambda | Azure Functions |
+| **Object Storage** | S3 | Blob Storage |
+| **VPC** | VPC | VNet |
+| **Managed DB** | RDS | Azure SQL / Database for PostgreSQL |
+| **IaC** | CloudFormation | ARM Templates / Bicep |

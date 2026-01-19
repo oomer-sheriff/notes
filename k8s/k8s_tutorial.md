@@ -1,103 +1,107 @@
-# Kubernetes (K8s) Configuration Guide
+# Kubernetes (K8s) Tutorial & Architecture (Deep Dive)
 
-This guide explains how to define and manage applications in Kubernetes using YAML configuration files (Manifests).
+Kubernetes is a container orchestration platform. It manages the lifecycle of containers across a cluster of machines.
 
-## Part 1: The Core Concept
+## 1. Architecture: The Control Plane & Workers
 
-### "Desired State" Configuration
-In Kubernetes, you don't tell the system *what to do* step-by-step (imperative). Instead, you tell it *what you want the result to look like* (declarative), and Kubernetes works continuously to make that happen.
+### The Control Plane (The Brain)
+*   **API Server**: The only entry point (REST API). All tools (`kubectl`) talk to this.
+*   **etcd**: The database. Key-Value store holding the *entire state* of the cluster.
+*   **Scheduler**: Decides *where* to run a Pod (based on CPU/RAM availability).
+*   **Controller Manager**: The continuous loop checking "Are there 3 replicas running?".
 
-**You write a YAML file (Manifest) describing the destination, not the journey.**
+### The Worker Node (The Muscle)
+*   **Kubelet**: The agent running on the node. Talks to API Server and starts/stops containers.
+*   **Kube Proxy**: Handles networking rules (IP tables).
+*   **Container Runtime**: Docker / containerd / CRI-O.
 
----
+## 2. Core Workloads
 
-## Part 2: Essential Resources
+### Pod (The Atom)
+*   Smallest deployable unit.
+*   Can contain **one or more containers** (Sidecar pattern).
+*   Ephemeral: If it dies, it's gone. No resurrection.
 
-### 1. The Pod
-The smallest deployable unit. Usually contains one container (your app).
+### Deployment (Stateless Apps)
+*   Manages **ReplicaSets**.
+*   Ensures N copies of a Pod are running.
+*   Handles **Rolling Updates** (Update v1 to v2 without downtime).
 
-*   **Why use it?** Containers need a shared environment (IP, volumes) to run. The Pod provides this wrapper.
-*   *Note: In production, you rarely create Pods directly. You use higher-level controllers like Deployments.*
+### StatefulSet (Databases)
+*   Like Deployment, but with **Sticky Identity**.
+*   Pods are named `db-0`, `db-1`, `db-2`.
+*   Order matters: `db-0` starts first.
+*   Persistent Volumes stick to the specific Pod ID. (Required for Kafka, Postgres).
 
-### 2. The Deployment
-Manages a set of identical Pods.
+### DaemonSet (System Agents)
+*   Runs **one copy** on **every single node**.
+*   Use Case: Log collectors (Fluentd), Monitoring agents (Prometheus Node Exporter).
 
-| Feature | Why use it? |
-| :--- | :--- |
-| **Replication** | Ensures X number of copies are always running. If one crashes, it starts another. |
-| **Self-Healing** | Automatically replaces failed nodes or pods. |
-| **Rolling Updates** | Updates pods one by one with zero downtime. |
+### Job / CronJob
+*   **Job**: Run to completion (Batch processing).
+*   **CronJob**: Scheduled Job (`*/5 * * * *`).
 
-**Example `deployment.yaml`**:
+## 3. Networking
+
+### Service (Internal Load Balancer)
+*   **ClusterIP**: Internal only. Fixed IP.
+*   **NodePort**: Opens a port (30000-32767) on *every node*. External access.
+*   **LoadBalancer**: Asks the Cloud Provider (AWS) for a real LB.
+
+### Ingress (The Router)
+*   Layer 7 (HTTP/HTTPS).
+*   Routes based on Host/Path (`api.example.com` -> Service A, `example.com` -> Service B).
+*   Requires an **Ingress Controller** (Nginx, Traefik).
+
+## 4. Configuration
+
+### ConfigMap (Plain Text)
+*   Non-sensitive data (URLs, flags).
+*   Inject as Env Vars or Files.
+
+### Secret (Base64 Encoded)
+*   Sensitive data (Passwords, Keys).
+*   Mount as volume (tmpfs) or Env Var.
+
+## 5. Sample Deployment YAML
+
 ```yaml
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: my-app-deploy        # Name of this deployment
+  name: backend
 spec:
-  replicas: 3                # WE WANT: 3 copies of the app
+  replicas: 3
   selector:
     matchLabels:
-      app: my-python-app     # Identifies which pods belong to this deployment
-  template:                  # The blueprint for creating the Pods
+      app: backend
+  template:
     metadata:
       labels:
-        app: my-python-app
+        app: backend
     spec:
       containers:
-      - name: web-container
-        image: my-python-app:latest
+      - name: api
+        image: my-api:v2
         ports:
-        - containerPort: 8000
+        - containerPort: 80
+        envFrom:
+        - configMapRef:
+            name: app-config
+        - secretRef:
+            name: app-secrets
+        resources:
+          limits:
+            memory: "128Mi"
+            cpu: "500m"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 80
+          initialDelaySeconds: 3
 ```
 
-### 3. The Service
-The networking abstraction.
-
-*   **Why use it?** Pods are ephemeral; they get destroyed and recreated with new IP addresses. A Service provides a **stable** IP and DNS name that points to the moving targets (the Pods). it also load balances traffic across them.
-
-**Example `service.yaml`**:
-```yaml
-apiVersion: v1
-kind: Service
-metadata:
-  name: my-app-service       # The DNS name others will use to reach your app
-spec:
-  selector:
-    app: my-python-app       # Connects to pods with this label
-  ports:
-    - protocol: TCP
-      port: 80               # Port exposed to the cluster
-      targetPort: 8000       # Port the container is listening on
-  type: ClusterIP            # Default: Only accessible inside the cluster
-```
-
-### 4. ConfigMaps & Secrets
-Injecting configuration.
-
-*   **ConfigMap**: Stores non-sensitive data (database hostnames, config files).
-*   **Secret**: Stores sensitive data (passwords, API keys) encoded in Base64.
-*   **Why use them?** To separate your configuration from your application code/image. This lets you re-use the same image across different environments (Dev, Test, Prod).
-
----
-
-## Part 3: The Workflow
-
-How do you actually use these files?
-
-| Step | Command | Description |
-| :--- | :--- | :--- |
-| **1. Apply** | `kubectl apply -f deployment.yaml` | Tells K8s to create/update the resources defined in the file. |
-| **2. Verify** | `kubectl get pods` | Lists running pods. Check Status (should be `Running`). |
-| **3. Inspect** | `kubectl describe pod <name>` | detailed view. Crucial for debugging "CrashLoopBackOff" or "Pending". |
-| **4. Logs** | `kubectl logs <name>` | See the standard output (stdout) of the container. |
-| **5. Cleanup** | `kubectl delete -f deployment.yaml` | Removes everything defined in that file. |
-
----
-
-## Summary: The "Why" Chain
-
-1.  **Code** goes into a **Container Image** (via Dockerfile).
-2.  **Deployment** ensures the **Image** runs as **Pods** and stays running (Self-healing).
-3.  **Service** ensures the **Pods** typically have a stable address so others can talk to them.
-4.  **ConfigMap** injects environment variables so the **Pods** know how to behave.
+## 6. Helm (The Package Manager)
+Instead of writing 10 YAML files, use Helm.
+*   **Chart**: A package (e.g., `redis`, `postgres`).
+*   `helm install my-redis bitnami/redis`

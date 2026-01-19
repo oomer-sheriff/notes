@@ -1,52 +1,64 @@
-# NVIDIA GPU Operator Guide
+# NVIDIA GPU Operator (Deep Dive)
 
-Managing GPUs in Kubernetes is hard. You need the NVIDIA Driver, the Container Toolkit, the Device Plugin, and Monitoring tools. The GPU Operator automates all of this.
+The GPU Operator is the standard method for managing NVIDIA GPUs in Kubernetes. It uses the **Operator Pattern** to automate Day 1 (Installation) and Day 2 (Upgrades/Healing) operations.
 
-## Core Concepts
+## 1. The Stack (What gets installed)
 
-### 1. The Operator Pattern
-An Operator extends Kubernetes. It's software that knows how to manage a specific application (in this case, GPUs).
+The Operator deploys a set of Pods (DaemonSets) to every GPU node:
 
-### 2. Components Managed
-*   **NVIDIA Driver**: Installs the kernel modules on the node (so you don't have to manually SSH and install drivers).
-*   **Container Toolkit**: Allows Docker/Containerd to "see" the GPU.
-*   **Device Plugin**: Tells K8s "I have 1 GPU available" so the scheduler works.
-*   **DCGM Exporter**: Exports metrics (Temperature, Utilization) to Prometheus.
+1.  **NFD (Node Feature Discovery)**:
+    *   *Role*: Labels the node.
+    *   *Effect*: `kubectl get node` shows `nvidia.com/gpu.product=Tesla-T4`. Essential for scheduling.
+2.  **Driver Container**:
+    *   *Role*: Compiles and installs the NVIDIA Kernel Module (`nvidia.ko`) *on the host*.
+    *   *Benefit*: You don't need to pre-install drivers on your Base VM Image.
+3.  **Container Toolkit (nvidia-docker)**:
+    *   *Role*: A wrapper around `runc`. Allows the runtime to mount GPU devices (`/dev/nvidia0`) into the container.
+4.  **Device Plugin**:
+    *   *Role*: Advertises capacity to K8s Scheduler. "I have 4 GPUs".
+    *   *Action*: When a Pod requests `nvidia.com/gpu: 1`, this plugin assigns a specific UUID.
+5.  **DCGM Exporter (Data Center GPU Manager)**:
+    *   *Role*: Metrics.
+    *   *Output*: Prometheus metrics (`DCGM_FI_DEV_GPU_TEMP`, `DCGM_FI_DEV_GPU_UTIL`).
 
-## How to use it (Helm)
+## 2. Multi-Instance GPU (MIG)
+*   **Concept**: Split one big GPU (A100) into 7 smaller instances.
+*   **Why**: A single inference request does not need 80GB VRAM. Splitting it allows 7 pods to run in parallel with hardware isolation (Memory/Compute).
+*   **Configuration**: The Operator can reconfigure the GPU into MIG mode via ConfigMap.
 
-The standard installation is via Helm.
+## 3. Time-Slicing (Virtual Sharing)
+*   **Concept**: Sharing one GPU among multiple Pods (like CPU threads).
+*   **Pros**: Increased density.
+*   **Cons**: No memory isolation. If Pod A crashes the GPU memory, Pod B might die. Good for dev/test environments.
 
-```bash
-helm repo add nvidia https://helm.ngc.nvidia.com/nvidia
-helm repo update
+## 4. Troubleshooting Guide
 
-# Install Namespace
-kubectl create ns gpu-operator
+### Pod Pending
+*   *Cause*: No nodes found with allocatable GPU.
+*   *Check*: `kubectl describe node <gpu-node>`. Look for `Allocatable: nvidia.com/gpu: 1`. If 0, the Device Plugin is broken.
 
-# Install Operator
-helm install --wait --generate-name \
-     -n gpu-operator --create-namespace \
-     nvidia/gpu-operator
-```
+### Driver Error
+*   *Cause*: Kernel mismatch. The Driver Container failed to compile for the host kernel.
+*   *Check*: `kubectl logs -n gpu-operator -l app=nvidia-driver-daemonset`.
 
-### Requesting a GPU in a Pod
-Once installed, you just request it like CPU or RAM:
+### GPU Not Found in Container
+*   *Check*: Run `nvidia-smi` inside the pod. If it fails, the RuntimeClass is likely defaulting to `runc` instead of `nvidia`.
 
+## 5. Helm Configuration (Production)
 ```yaml
-apiVersion: v1
-kind: Pod
-metadata:
-  name: gpu-pod
-spec:
-  containers:
-    - name: cuda-container
-      image: nvidia/cuda:11.0-base
-      resources:
-        limits:
-          nvidia.com/gpu: 1 # Request 1 GPU
-```
+# values.yaml
+driver:
+  enabled: true             # Set false if you pre-install drivers on AMI
+  version: "535.129.03"
 
-## Why use it?
-*   **Day 2 Operations**: If you upgrade your K8s node Kernel, the driver might break. The Operator handles recompiling/reinstalling drivers automatically.
-*   **Heterogeneous Clusters**: It handles nodes *with* GPUs and nodes *without* GPUs gracefully.
+toolkit:
+  enabled: true
+
+devicePlugin:
+  enabled: true
+
+dcgmExporter:
+  enabled: true
+  serviceMonitor:
+    enabled: true           # Integrate with Prometheus Operator
+```

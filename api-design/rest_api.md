@@ -1,84 +1,72 @@
-# REST API Guide (Representational State Transfer)
+# REST API Guide (Deep Dive)
 
-REST is the most common architectural style for web APIs. It treats inputs and outputs as "resources" identified by URLs.
+REST (Representational State Transfer) is an architectural style, not a protocol. It relies on **Resources** (Nouns) and **Verbs** (HTTP Methods).
 
-## Core Concepts
+## 1. Richardson Maturity Model (How "RESTful" are you?)
 
-### 1. Resources & URLs
-Everything is a resource. Nouns, not verbs.
+*   **Level 0 (The Swamp of POX)**: Using HTTP as a transport tunnel. E.g., sending XML RPC payloads to a single endpoint `/api`.
+*   **Level 1 (Resources)**: Using unique URLs. `/users/123`, `/products/456`.
+*   **Level 2 (HTTP Verbs)**: Using the correct methods. `GET` for reading, `DELETE` for removing. (Most APIs are here).
+*   **Level 3 (Hypermedia / HATEOAS)**: The API tells you what you can do next.
 
-*   **Bad**: `/getUsers`, `/saveProduct`, `/deleteOrder`
-*   **Good**: `/users`, `/products`, `/orders`
+### HATEOAS (Hypermedia As The Engine Of Application State)
+The response includes links to related actions.
 
-### 2. HTTP Methods (Verbs)
-Use standard HTTP methods to describe the action.
+```json
+{
+  "id": 123,
+  "status": "pending_payment",
+  "_links": {
+    "self": { "href": "/orders/123" },
+    "payment": { "href": "/orders/123/pay", "method": "POST" },
+    "cancel": { "href": "/orders/123", "method": "DELETE" }
+  }
+}
+```
+*   **Benefit**: The Client doesn't need to hardcode logic "If status is pending, show pay button". It just checks if the `payment` link exists.
 
-| Method | SQL Equivalent | Description | Idempotent? |
-| :--- | :--- | :--- | :--- |
-| **GET** | SELECT | Retrieve a resource. Safe to call multiple times. | Yes |
-| **POST** | INSERT | Create a new resource. Not safe to repeat (duplicates). | No |
-| **PUT** | UPDATE | Update a full resource (replace). | Yes |
-| **PATCH** | UPDATE | Update part of a resource. | No/Yes* |
-| **DELETE** | DELETE | Remove a resource. | Yes |
+## 2. Advanced Status Codes
 
-### 3. State Codes
-The server tells you what happened via standard codes.
-
-| Code | Meaning | Why use it? |
+| Code | Meaning | Context |
 | :--- | :--- | :--- |
-| **200** | OK | Success (GET, PUT, PATCH). |
-| **201** | Created | Success (POST). Resource created. |
-| **204** | No Content | Success (DELETE). Nothing to return. |
-| **400** | Bad Request | Client sent invalid data. |
-| **401** | Unauthorized | User is not logged in. |
-| **403** | Forbidden | User is logged in but lacks permission. |
-| **404** | Not Found | Resource does not exist. |
-| **500** | Server Error | The server crashed or failed. |
+| **201 Created** | resource created | Return `Location: /items/5` header. |
+| **202 Accepted** | Processing started (Async) | "We got your video upload, check back later." |
+| **204 No Content** | Success, no body | `DELETE` operations. |
+| **301 Moved Permanently** | SEO Redirect | "We changed domain." |
+| **304 Not Modified** | Caching | "Your cached version is still valid. Save bandwidth." |
+| **401 Unauthorized** | Who are you? | Missing/Bad Token. |
+| **403 Forbidden** | I know you, but No. | Authenticated, but no permission (RBAC). |
+| **405 Method Not Allowed** | Wrong Verb | POSTing to a Read-Only endpoint. |
+| **409 Conflict** | State issue | "Email already exists" or Optimistic Locking failure. |
+| **422 Unprocessable Entity** | Logic error | JSON is valid, but "age": -5 is invalid. |
 
-## How to Design a REST API?
+## 3. Versioning Strategies
 
-### Endpoint Structure
-Use hierarchy for related resources.
+| Strategy | Example | Pros | Cons |
+| :--- | :--- | :--- | :--- |
+| **URI Path** | `/v1/users` | Explicit, easy to see. | Breaks bookmarks/links when moving to v2. |
+| **Header** | `Accept-Version: v1` | Cleaner URLs. | Harder to test in browser. Caching is tricky. |
+| **Query Param** | `/users?v=1` | Easy. | Ugly. |
 
-*   **Get all users**: `GET /users`
-*   **Get specific user**: `GET /users/123`
-*   **Get posts of a user**: `GET /users/123/posts`
+**Best Practice**: Start with URI Path (`/v1`). It's the most pragmatic.
 
-### Versioning
-Always version your API to prevent breaking changes for existing clients.
-*   URL: `/api/v1/users` (Most common)
-*   Header: `Accept: application/vnd.myapi.v1+json`
+## 4. FastAPI Example (Modern Python)
 
-### Filtering, Sorting, Pagination
-Use query parameters, don't change the URL structure.
-
-*   **Filter**: `GET /users?role=admin`
-*   **Sort**: `GET /users?sort=created_at_desc`
-*   **Paginate**: `GET /users?page=2&limit=20`
-
-## Example: Python (FastAPI)
 ```python
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, status
 from pydantic import BaseModel
 
 app = FastAPI()
 
-class User(BaseModel):
+class Item(BaseModel):
     name: str
-    age: int
 
-# GET /users
-@app.get("/users")
-def get_users():
-    return [{"name": "Oomer", "age": 25}]
-
-# POST /users
-@app.post("/users", status_code=201)
-def create_user(user: User):
-    return {"message": "User created", "user": user}
+@app.post("/items/", status_code=status.HTTP_201_CREATED)
+async def create_item(item: Item):
+    if item.name == "error":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Item exists"
+        )
+    return item
 ```
-
-## When to use REST?
-*   Default choice for most web applications.
-*   When you need wide compatibility (browsers, cURL, third-party libraries).
-*   When resources are simple and well-defined.

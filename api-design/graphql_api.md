@@ -1,85 +1,85 @@
-# GraphQL Guide
+# GraphQL Guide (Deep Dive)
 
-GraphQL is a query language for your API, and a server-side runtime for executing queries. It was developed by Facebook to solve the "over-fetching" and "under-fetching" problems of REST.
+GraphQL is a query language for your API. It allows the client to ask for exactly what it needs, and nothing more.
 
-## Core Concepts
+## 1. The Core Problems it Solves
 
-### 1. Single Endpoint
-Unlike REST which has many URLs (`/users`, `/posts`), GraphQL typically has **one single endpoint**: `/graphql`. You send different queries to this same URL.
+### Over-fetching
+*   **REST**: `GET /users/1` returns name, email, address, friends, history... (10KB).
+*   **Client**: "I only needed the name." (Wasted bandwidth).
 
-### 2. The Client Decides
-In REST, the server decides what data to send. In GraphQL, the **client** asks for exactly what it needs.
-
-*   **REST**: `GET /users/1` might return 50 fields (name, age, address, history...), even if you only need the name. (Over-fetching).
-*   **GraphQL**: You ask for `name` only, you get `name` only.
-
-### 3. Schema & Types
-GraphQL is strongly typed. You define a schema that describes your data graph.
-
-```graphql
-type User {
-  id: ID!
-  name: String!
-  posts: [Post]
-}
-
-type Post {
-  title: String!
-  content: String
-}
-```
-
-## How it Works
-
-### Query (Reading Data)
-Equivalent to GET.
-
-**Request:**
-```graphql
-query {
-  user(id: "1") {
-    name
-    posts {
-      title
+### Under-fetching (N+1 Problem)
+*   **REST**: Client needs user names and their last post title.
+    1.  `GET /users` (returns ID list).
+    2.  `GET /users/1/posts`
+    3.  `GET /users/2/posts`
+    4.  ...
+*   **Result**: 101 requests for 100 users.
+*   **GraphQL**: 1 Request.
+    ```graphql
+    query {
+      users {
+        name
+        posts(limit: 1) { title }
+      }
     }
-  }
-}
-```
+    ```
 
-**Response:**
-```json
-{
-  "data": {
-    "user": {
-      "name": "Oomer",
-      "posts": [
-        {"title": "My First Post"},
-        {"title": "GraplQL is Cool"}
-      ]
-    }
-  }
-}
-```
+## 2. Server-Side: Resolvers & The DataLoader
 
-### Mutation (Changing Data)
-Equivalent to POST, PUT, DELETE.
+The downside of GraphQL: It's easy to accidentally write slow code.
 
-**Request:**
+### The Naive Resolver (Bad)
+If you blindly resolve `posts` for every user, you execute 1 SQL query per user (N+1).
+
+### The Solution: DataLoaders (Batching)
+A pattern to batch requests.
+1.  **Collect**: When `resolve_posts(user_id)` is called 100 times, don't execute SQL yet. Just collect the IDs: `[1, 2, ... 100]`.
+2.  **Dispatch**: In the next "Tick" of the event loop, execute ONE query: `SELECT * FROM posts WHERE user_id IN (1, 2, ... 100)`.
+3.  **Distribute**: Map the results back to the original resolvers.
+
+## 3. Schema Design
+
+### Mutations (Writes)
+Always return the modified object.
 ```graphql
-mutation {
-  createUser(name: "Alice") {
+mutation CreatePost($input: PostInput!) {
+  createPost(input: $input) {
     id
-    name
+    title # Return this so client can update UI instantly
   }
 }
 ```
 
-## When to use GraphQL?
-1.  **Complex Data Requirements**: When your UI needs nested data (e.g., A User with their Posts, and the Comments on those posts, and the Author of those comments). In REST, this might require 3-4 separate API calls. In GraphQL, it's 1 call.
-2.  **Mobile Apps**: Bandwidth is expensive. fetching only the exact fields needed saves data.
-3.  **Multiple Clients**: Web, iOS, and Android might need different data shapes. GraphQL lets them each ask for what they need without changing the backend.
+### Federation (Apollo)
+Splitting a Monolithic Graph into Microservices.
+*   **User Service**: Defines `User { id, username }`.
+*   **Review Service**: Extends `User`.
+    ```graphql
+    extend type User @key(fields: "id") {
+      reviews: [Review]
+    }
+    ```
+*   **Gateway**: Stitches them together. Client sees one unified Graph.
 
-## Cons (Why NOT to use it)
-*   **Caching**: HTTP caching (CDN) is harder because everything is a POST request to `/graphql`.
-*   **Complexity**: Adds a learning curve and setup cost.
-*   **N+1 Problem**: If not careful, the backend might make 100 database queries for 1 API call (Requires "DataLoaders" to fix).
+## 4. Python Example (Strawberry)
+
+Strawberry is a modern, code-first GraphQL library using Python type hints.
+
+```python
+import strawberry
+from typing import List
+
+@strawberry.type
+class User:
+    name: str
+    age: int
+
+@strawberry.type
+class Query:
+    @strawberry.field
+    def user(self) -> User:
+        return User(name="Oomer", age=25)
+
+schema = strawberry.Schema(query=Query)
+```

@@ -1,49 +1,71 @@
-# Azure Document Intelligence Guide
+# Azure Document Intelligence (Deep Dive)
 
-Formerly "Form Recognizer", this is an AI service to extract text, key-value pairs, tables, and structures from documents.
+Formerly known as Form Recognizer, this service applies advanced machine learning to extract text, key-value pairs, selection marks, and tables from documents.
 
-## Core Concepts
+## 1. Architecture & Models
 
-### 1. Prebuilt vs Custom Models
-*   **Prebuilt**: Read-made models for Invoices, Receipts, W-2 forms, ID cards.
-*   **Custom Neural**: Train on your own niche documents (e.g., a specific company's shipping manifest) by labeling just 5 examples.
+### Prebuilt Models (Zero-Shot)
+These are trained by Microsoft on millions of documents.
+*   **Read (OCR)**: Extracts raw text. Good for handwritten notes.
+*   **General Document**: Extracts Key-Value pairs ("Total: $500").
+*   **Layout**: Extracts Tables, Checkboxes, and Paragraphs. Preserves structure.
+*   **Specific**: Invoice, Receipt, ID Card, Health Insurance Card, W-2.
 
-### 2. Layout Analysis
-It doesn't just read text; it understands geometry.
-*   "This text is in the top-right header."
-*   "This value '100' belongs to the column 'Total'."
+### Custom Models (Few-Shot)
+Train on *your* data.
+*   **Custom Template (Form)**: Uses visual templates. Fast to train (needs ~5 forms). Good for rigid forms (DMV forms).
+*   **Custom Neural**: Deep Learning based. Slower to train. Understands *context*. Good for unstructured data (Contracts, Complex Reports).
 
-## How to use it (Python)
+## 2. The Extraction Pipeline
 
-Library: `azure-ai-formrecognizer`
+1.  **Analyze**: Submit PDF/Image to API. Returns a `Result ID`. (Async operation).
+2.  **Poll**: Check status of `Result ID` until `succeeded`.
+3.  **Result**: Receive a massive JSON object containing:
+    *   `content`: Full text.
+    *   `pages`: Dimensions, Unit.
+    *   `tables`: Row/Column indices, Bounding boxes.
+    *   `key_value_pairs`: "Invoice No" -> "12345".
+    *   `styles`: Handwriting vs Print.
+
+## 3. Confidence Scores
+Every extracted field has a `confidence` (0.0 to 1.0).
+*   **Thresholding Logic**:
+    ```python
+    if field.confidence > 0.8:
+        auto_approve()
+    else:
+        send_to_human_review_queue()
+    ```
+*   **Human-in-the-loop**: Essential for production systems. Never trust OCR 100%.
+
+## 4. Integration Best Practices (Python)
+
+### Polling Implementation
+Don't write a `while True` loop manually. Use the SDK's `begin_analyze_document` which handles polling.
 
 ```python
 from azure.ai.formrecognizer import DocumentAnalysisClient
 from azure.core.credentials import AzureKeyCredential
 
-endpoint = "https://<your-resource>.cognitiveservices.azure.com/"
-key = "<your-key>"
-
-client = DocumentAnalysisClient(endpoint, AzureKeyCredential(key))
-
-# Analyze a PDF from URL
-poller = client.begin_analyze_document_from_url(
-    "prebuilt-invoice",
-    "https://example.com/invoice.pdf"
+# Robust Client Setup
+client = DocumentAnalysisClient(
+    endpoint=endpoint, 
+    credential=AzureKeyCredential(key),
+    headers={"x-ms-useragent": "my-app/1.0"} # Good for tracing
 )
-result = poller.result()
 
-for idx, invoice in enumerate(result.documents):
-    vendor_name = invoice.fields.get("VendorName")
-    if vendor_name:
-        print(f"Vendor: {vendor_name.value}")
-    
-    total = invoice.fields.get("InvoiceTotal")
-    if total:
-        print(f"Total: {total.value}")
+def search_tables(result):
+    for table in result.tables:
+        print(f"Table {table.table_idx} has {table.row_count} rows")
+        for cell in table.cells:
+            # Bounding Regions are [x, y, x, y...]
+            print(f"Cell ({cell.row_index},{cell.column_index}): '{cell.content}'")
 ```
 
-## Why use it?
-*   **Accuracy**: Far superior to Tesseract or standard open-source OCR for structured data.
-*   **Speed**: Parses complex PDFs in seconds.
-*   **Integration**: Outputs JSON that matches your database schema easily.
+### Security
+*   **Managed Identities**: Instead of hardcoding keys, use Azure AD Managed Identity if running on Azure Functions/VMs.
+*   **Private Endpoints**: Ensure document traffic never traverses the public internet.
+
+## 5. Cost Optimization
+*   **Price**: Per page.
+*   **Strategy**: Don't send *every* page of a 100-page PDF if you only need the first page. Split PDFs before sending.

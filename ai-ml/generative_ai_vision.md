@@ -1,32 +1,39 @@
-# Generative AI & Computer Vision
+# Transformer Architecture & LLMs (Deep Dive)
 
-Notes on the vision technologies mentioned in your VTON (Virtual Try-On) project.
+How modern AI works.
 
-## 1. Stable Diffusion (Latent Diffusion Models)
-*   **What**: A text-to-image model that generates images from noise.
-*   **How**:
-    1.  **VAE (Variational Autoencoder)**: Compresses an image into a smaller "Latent Space". (Pixel space is too big to calculate).
-    2.  **U-Net (The Denoiser)**: Predicts "noise" in the latent image and subtracts it step-by-step.
-    3.  **Text Encoder (CLIP)**: Converts your prompt ("A red shirt") into vectors to guide the U-Net.
+## 1. The Transformer Layout (Encyclopedia Definition)
+*   **Encoder**: Reads input text, understands context. (BERT). Best for Classification, Sentiment.
+*   **Decoder**: Generates text based on context. (GPT). Best for Generation.
+*   **Encoder-Decoder**: Reads text, generates text. (T5, Bart). Best for Translation, Summarization.
 
-## 2. Inpainting (Virtual Try-On Core)
-*   **What**: Replacing a specific part of an image while keeping the rest unchanged.
-*   **How**: You provide a **Mask** (black & white image). White area = Keep, Black area = Regenerate.
-*   **Why**: To keep the user's face and background, but change the shirt.
+## 2. Attention Mechanism ($Q, K, V$)
+The math behind "Context".
+*   Input: "The animal didn't cross the street because **it** was too tired."
+*   **Self-Attention**: The word "it" looks at all other words. It calculates a score. "it" has high attention to "animal" and "tired".
+*   **Concept**:
+    *   **Query (Q)**: What am I looking for?
+    *   **Key (K)**: What do I have?
+    *   **Value (V)**: The actual content.
+    *   `Attention(Q, K, V) = Softmax(Q * K^T / sqrt(d)) * V`
 
-## 3. ControlNet
-*   **Problem**: Text prompts are vague. "Man standing" could be any pose.
-*   **Solution**: ControlNet adds an extra layer to Stable Diffusion to strictly follow a structure.
-*   **Types**:
-    *   **OpenPose**: Follows the skeleton/stick-figure of a human.
-    *   **Canny/Depth**: Follows the edges or depth map.
-    *   **DensePose**: (Used in your resume). Maps pixels to a 3D surface of the human body. Crucial for wrapping clothes correctly around curves.
+## 3. Quantization (Running 70B models on 1 GPU)
+Reducing precision to save VRAM.
+*   **FP32 (Full)**: 4 bytes per weight.
+*   **FP16 (Half)**: 2 bytes. (Standard for Training).
+*   **INT8**: 1 byte.
+*   **AWQ / GPTQ (4-bit)**: 0.5 bytes.
+    *   A Llama-3-70B model requires 140GB VRAM at FP16.
+    *   At 4-bit, it fits in ~40GB (Can run on 2x RTX 3090/4090).
 
-## 4. IP-Adapter (Image Prompt Adapter)
-*   **Problem**: Text prompts ("A blue floral shirt") miss the fine details of a specific garment image.
-*   **Solution**: IP-Adapter lets you use an **Image as a Prompt**.
-*   **Why**: You pass the photo of the shirt -> IP-Adapter extracts style/texture -> Stable Diffusion paints it.
+## 4. LoRA (Low-Rank Adaptation)
+Fine-tuning huge models cheaply.
+*   **Problem**: Retraining all 70B weights is impossible for normal people.
+*   **Solution**: Freeze the main weights. Add tiny "Adapter" matrices ($A \times B$) into the layers. Train only the adapters.
+*   **Result**: Train a 70B model using only 10GB VRAM overhead.
+*   **QLoRA**: Quantize base model to 4-bit, then add LoRA.
 
-## 5. Vision Utilities
-*   **U2Net**: A Salient Object Detection model. Used for background removal or generating clothing masks automatically.
-*   **Detectron2 (DensePose)**: Facebook's library for object detection. Used to extract the body mesh coordinates.
+## 5. Tokenization
+*   LLMs don't read words. They read tokens.
+*   "Hello World" -> `[15496, 2159]`
+*   **Gotcha**: "9.11" vs "9.9". Tokenizer might split `9.9` into `9` and `9`. LLM thinks 9 < 9 is false. This is why LLMs struggle with math sometimes.
