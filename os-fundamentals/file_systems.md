@@ -48,3 +48,12 @@ Numbers every engineer should know.
     3.  Commit Journal.
     4.  Update Metadata (Inode size/time) in place.
 *   *Recovery*: If crash happens after 3, replay Journal to fix metadata. If crash before 3, ignore.
+
+## Glossary
+
+*   **Direct I/O**: A method of reading/writing where the application bypasses the OS Page Cache and talks directly to the disk controller. Used by Databases for data integrity.
+*   **Hard Link**: A directory entry that points to an existing Inode. If the original filename is deleted, the data persists as long as one Hard Link exists.
+*   **Inode (Index Node)**: A data structure on a filesystem that stores metadata about a file (permissions, owner, size, disk block locations) but not its name.
+*   **Journaling**: A crash-recovery mechanism where the filesystem logs intended changes (the journal) before making them, ensuring consistency after a power failure.
+*   **Page Cache**: A section of RAM used by the OS to store copies of data read from disk, speeding up future access.
+*   **Soft Link (Symbolic Link)**: A special file that contains a reference (path) to another file or directory. If the target is deleted, the link becomes broken.

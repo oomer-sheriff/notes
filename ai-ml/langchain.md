@@ -1,58 +1,129 @@
-# LangChain Guide
+# LangChain, LangGraph & Llama (Deep Dive)
 
-LangChain is a framework for developing applications powered by Language Models. It provides the "Glue" to connect LLMs to other data sources and logic.
+A comprehensive guide to building modern AI Agents.
 
-## Core Concepts
+## 1. LangChain Core (LCEL)
 
-### 1. Chains
-The simplest unit. Link a Prompt Template + an LLM.
-*   "Take user input" -> "Format into prompt" -> "Send to LLM".
+The "Glue" code. Modern LangChain uses **LCEL (LangChain Expression Language)**, a declarative way to pipe components.
 
-### 2. Agents
-The AI decides what to do.
-*   In a **Chain**, the sequence is hardcoded.
-*   In an **Agent**, the LLM uses a "Reasoning Engine" to decide which Tools to call.
+### Syntax
+`chain = Prompt | Model | OutputParser`
 
-### 3. Memory
-LLMs are stateless. LangChain adds memory (ConversationBufferMemory) so the bot remembers "My name is Oomer" from 5 messages ago.
+*   **Runnable**: Every object (Prompt, Model, Retriever) is a `Runnable`.
+*   **Protocol**: All Runnables implement `.invoke()`, `.batch()`, and `.stream()`.
 
-### 4. Retrievers (RAG)
-Tools to fetch data from Vector Stores to augment the prompt.
-
-## How to use it (Python)
-
-Library: `langchain`, `langchain-openai`
-
-### Simple Chain Example
+### Example: RAG Chain
 ```python
-from langchain_openai import ChatOpenAI
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
+from langchain_core.runnables import RunnablePassthrough
+from langchain_community.llms import Ollama
 
-# 1. Model
-model = ChatOpenAI(model="gpt-4o")
+# 1. Models
+model = Ollama(model="llama3")
 
-# 2. Prompt
-prompt = ChatPromptTemplate.from_messages([
-    ("system", "You are a helpful assistant."),
-    ("user", "{input}")
-])
-
-# 3. Parser (Clean output)
+# 2. Components
+prompt = ChatPromptTemplate.from_template("Answer this: {question}")
 parser = StrOutputParser()
 
-# 4. Chain (Using LCEL - LangChain Expression Language)
-chain = prompt | model | parser
+# 3. Chain (Pipe Operator)
+chain = (
+    {"question": RunnablePassthrough()} 
+    | prompt 
+    | model 
+    | parser
+)
 
-# 5. Run
-print(chain.invoke({"input": "What is LangChain?"}))
+# 4. Run
+print(chain.invoke("What is the capital of France?"))
 ```
 
-## Why use it?
-*   **Abstraction**: Switching from OpenAI to Anthropic is often just changing one line of code.
-*   **Pre-built Tools**: Has built-in integrations for SQL, Google Search, Wikipedia, etc.
-*   **Structure**: It enforces good patterns for building complex AI apps.
+## 2. LangGraph (The Agent Orchestrator)
 
-## Arguments Against (The "Bloat" problem)
-*   Some developers find LangChain too complex/abstract for simple tasks.
-*   **Alternative**: Writing raw API calls + simple Python functions (like `FastMCP` or standard Pydantic logic) is becoming popular for more control.
+LangChain `Agents` were confusing (random loops). **LangGraph** fixes this by treating Agents as **State Machines** (Graphs).
+
+### Core Concepts
+1.  **State**: A typed dictionary (e.g., `TypedDict`) that holds the conversation memory.
+2.  **Nodes**: Python functions that perform work (`call_llm`, `run_tool`). They receive State and return *updates* to State.
+3.  **Edges**: logic to move between nodes.
+    *   **Conditional Edge**: "If output contains 'search', go to ToolNode. Else go to End."
+
+### Code Example: Simple ReAct Agent
+
+```python
+from typing import TypedDict, Annotated, List
+from langgraph.graph import StateGraph, END
+import operator
+
+# 1. Define State
+class AgentState(TypedDict):
+    messages: Annotated[List[str], operator.add] # Append logic
+
+# 2. Define Nodes
+def call_model(state):
+    # Call Llama 3
+    response = model.invoke(state['messages'])
+    return {"messages": [response]}
+
+def call_tool(state):
+    # Execute Python function
+    result = "Search Result: 42"
+    return {"messages": [result]}
+
+def should_continue(state):
+    last_message = state['messages'][-1]
+    if "tool_call" in last_message:
+        return "tools"
+    return "end"
+
+# 3. Build Graph
+workflow = StateGraph(AgentState)
+
+workflow.add_node("agent", call_model)
+workflow.add_node("tools", call_tool)
+
+workflow.set_entry_point("agent")
+
+workflow.add_conditional_edges(
+    "agent",
+    should_continue,
+    {
+        "tools": "tools",
+        "end": END
+    }
+)
+workflow.add_edge("tools", "agent") # Loop back after tool usage
+
+app = workflow.compile()
+
+# 4. Run
+app.invoke({"messages": ["What is the weather?"]})
+```
+
+## 3. Llama 3 (The Brain)
+
+Meta's Llama 3 is the state-of-the-art Open Source LLM.
+
+### Running it Locally (Ollama)
+The easiest way to run Llama 3 on Linux/Mac.
+
+1.  **Install**: `curl -fsSL https://ollama.com/install.sh | sh`
+2.  **Run**: `ollama run llama3`
+3.  **LangChain Integration**:
+    ```python
+    from langchain_community.chat_models import ChatOllama
+
+    chat = ChatOllama(model="llama3", temperature=0)
+    response = chat.invoke("Tell me a joke")
+    ```
+
+### LlamaIndex (The Data Framework)
+*While LangChain focuses on "Compute/Action" (Agents), LlamaIndex focuses on "Data/Retrieval" (RAG).*
+
+*   **Index**: Transforms your PDFs/SQL into optimized structures (VectorStoreIndex, SummaryIndex).
+*   **Query Engine**: `index.as_query_engine()`.
+
+**When to use which?**
+*   **Complex RAG**: Use **LlamaIndex**. (Better parsers, query strategies).
+*   **Complex Agents**: Use **LangGraph**. (Better state management).
+*   **Both**: You can use LlamaIndex as a *Tool* inside a LangGraph agent.

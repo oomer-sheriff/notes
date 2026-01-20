@@ -50,3 +50,13 @@ How "isolated" are your transactions?
 | **Read Committed** | Dirty Reads. (Default in Postgres). | Medium. |
 | **Repeatable Read** | Non-repeatable Reads. | Slow. |
 | **Serializable** | Phantom Reads. (Perfect isolation). | Slowest (Locks everything). |
+
+## Glossary
+
+*   **ACID**: Atomicity, Consistency, Isolation, Durability. A set of properties that guarantee database transactions are processed reliably.
+*   **CAP Theorem**: States that a distributed data store can only provide two of the three guarantees: Consistency, Availability, and Partition Tolerance.
+*   **Dirty Read**: Reading data that has been written by another transaction but not yet committed.
+*   **Phantom Read**: A phenomenon where a query returns a different set of rows when re-executed within the same transaction because another transaction inserted/deleted rows.
+*   **Sharding**: A method of horizontal scaling that splits a large dataset across multiple database instances (shards) based on a key (e.g., User ID).
+*   **Trace ID**: A unique identifier assigned to a request at the ingress point, propagated through all microservices to track the entire request lifecycle.
+*   **Two-Phase Commit (2PC)**: A standardized protocol for coordinating a distributed transaction across multiple databases to ensure atomicity.

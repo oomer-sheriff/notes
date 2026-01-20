@@ -39,3 +39,11 @@ You write single functions (e.g., `process_image()`) and upload them to AWS Lamb
 *   **Monolith**: Startups, MVP, Small-Medium teams. (Don't prematurely optimize!).
 *   **Microservices**: Large mature teams, distinct domains (e.g., Uber has Payment, Maps, Rider, Driver services).
 *   **Serverless**: Event-driven tasks (Image resizing, Cron jobs, Webhooks).
+
+## Glossary
+
+*   **Cold Start**: The delay in execution when a Serverless function is invoked after a period of inactivity, caused by the provider initializing a new container.
+*   **Microservices**: An architectural style where an application is composed of small, independent services that communicate over a network (HTTP/gRPC).
+*   **Monolith**: A traditional architecture where the entire application is built as a single, unified unit.
+*   **Polyglot**: Using multiple programming languages or data storage technologies within a single system to use the "right tool for the job".
+*   **Serverless (FaaS)**: A cloud computing model where the cloud provider manages the infrastructure, and developers just deploy code (functions) that runs in response to events.

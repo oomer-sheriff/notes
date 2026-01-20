@@ -59,3 +59,13 @@ Attackers requesting Keys that don't exist (`id=-999`) to bypass cache and hamme
 ### Solution: Bloom Filters
 *   A probabilistic data structure that answers: "Definitely No" or "Maybe Yes".
 *   Check Bloom Filter first. If it says "No", return 404 immediately. Don't touch Redis or DB.
+
+## Glossary
+
+*   **Bloom Filter**: A space-efficient probabilistic data structure that tests whether an element is a member of a set. It yields "possibly in set" or "definitely not in set".
+*   **Cache-Aside (Lazy Loading)**: A strategy where the application manages the cache. It checks the cache first; if empty, it queries the DB and populates the cache.
+*   **Cache Penetration**: A situation where requests for data that doesn't exist (e.g., id=-1) pass through the cache and hit the database, often used in attacks.
+*   **Thundering Herd**: A race condition where many processes wake up simultaneously to update the same expired cache key, causing a spike in database load.
+*   **TTL (Time To Live)**: A setting that defines how long a cache entry remains valid before it is discarded or refreshed.
+*   **Write-Behind (Write-Back)**: A strategy where data is written to the cache first and acknowledged immediately, then asynchronously synced to the database. High performance, high risk.
+*   **Write-Through**: A strategy where data is written to both the cache and the database simultaneously, ensuring consistency at the cost of write latency.

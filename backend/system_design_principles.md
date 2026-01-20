@@ -36,3 +36,11 @@ Preventing abuse.
 ## 4. Resilience
 *   **Circuit Breaker**: If "Payment Service" fails 5 times, stop calling it. Return error immediately. retry after 1 min. prevents cascading failure.
 *   **Bulkhead Pattern**: Partition resources (thread pools). If "Image Upload" uses all threads, "Login" should have its own pool so it keeps working.
+
+## Glossary
+
+*   **Bulkhead Pattern**: An architecture pattern that isolates resources (like thread pools) so that a failure in one part of the system doesn't bring down the whole application.
+*   **Circuit Breaker**: A resilience pattern that stops calling a failing service after a threshold is reached, preventing cascading failures and allowing recovery time.
+*   **Consistent Hashing**: A distributed hashing scheme where adding or removing a node (server) only requires re-mapping a small fraction of keys, minimizing cache thrashing.
+*   **Rate Limiting**: Controlling the rate of traffic sent or received by a network interface controller to prevent DoS attacks or overuse.
+*   **Token Bucket**: A rate-limiting algorithm that allows short bursts of traffic by "accumulating" permission tokens over time.

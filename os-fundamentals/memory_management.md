@@ -40,3 +40,14 @@ The illusion of infinite memory.
 | **Allocation** | Move Pointer (1 instruction) | Find free block, split it, return ptr (Complex) |
 | **Fragmentation** | None | Internal & External Fragmentation |
 | **Safety** | Thread-Local (Safe) | Shared (Race Conditions) |
+
+## Glossary
+
+*   **Fragmentation**: The inefficiency in memory use. **Internal**: Allocated block is bigger than needed (wasted space inside). **External**: Free memory exists but is split into tiny non-contiguous blocks (cannot fit a large object).
+*   **Heap**: A region of memory for dynamic allocation (e.g., `malloc`, `new`). Objects here live until manually freed or garbage collected.
+*   **MMU (Memory Management Unit)**: A hardware component in the CPU that translates Virtual Addresses to Physical Addresses at runtime.
+*   **Page**: A fixed-length contiguous block of virtual memory (usually 4KB). It is the smallest unit of data for memory management.
+*   **Page Fault**: An interrupt that occurs when a program accesses a page that is mapped in the address space but not currently loaded in physical RAM.
+*   **Stack**: A region of memory that stores temporary variables created by each function (including `main()`). It operates in a LIFO (Last In First Out) manner.
+*   **Thrashing**: A state where the OS spends more time swapping pages in/out of disk than executing actual code, causing the system to freeze.
+*   **TLB (Translation Lookaside Buffer)**: A CPU cache that stores recent Virtual-to-Physical address translations to speed up memory access.

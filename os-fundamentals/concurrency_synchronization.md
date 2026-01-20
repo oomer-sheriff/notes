@@ -37,3 +37,12 @@ A generic lock that allows *N* users.
 ## 5. Atomic Operations
 Hardware instructions that cannot be interrupted.
 *   `AtomicIncrement`: Adds 1 in a single CPU cycle. No lock needed. Extremely fast (used in Redis).
+
+## Glossary
+
+*   **Atomic Operation**: An operation that completes in a single step relative to other threads. It cannot be interrupted or seen in an intermediate state.
+*   **Critical Section**: A block of code that accesses shared resources and must not be executed by more than one thread at a time.
+*   **Deadlock**: A situation where two or more threads are blocked forever, each waiting for the other to release a resource.
+*   **Mutex (Mutual Exclusion)**: A locking mechanism that ensures only one thread can execute a critical section at a time.
+*   **Race Condition**: A bug that occurs when the output of a program depends on the unpredictable timing (ordering) of threads or processes.
+*   **Semaphore**: A synchronization primitive that maintains a count of available resources, allowing a specific number of threads to access them simultaneously.

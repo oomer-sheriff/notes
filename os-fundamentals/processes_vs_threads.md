@@ -42,3 +42,13 @@ When `fork()` is called to create a child process:
 *   It points Child's virtual memory to Parent's physical memory pages, marked **Read-Only**.
 *   If Child tries to **Write**, CPU raises exception -> Kernel pauses -> Copies *only that specific page* -> Marks it Read-Write -> Resumes.
 *   *Benefit*: Spawning processes is super fast.
+
+## Glossary
+
+*   **CFS (Completely Fair Scheduler)**: The default Linux process scheduler. It aims to allocate CPU time to tasks fairly using a "virtual runtime" metric.
+*   **Context Switch**: The process of storing the state of a CPU (registers, PC) so that it can be restored later, allowing multiple processes to share a single CPU.
+*   **Copy-on-Write (CoW)**: An optimization where the OS delays copying memory during a `fork()` until a write occurs. Both parent and child share the same physical pages initially.
+*   **PCB (Process Control Block)**: A data structure in the OS kernel that stores all information about a specific process (PID, state, registers, memory pointers).
+*   **Red-Black Tree**: A self-balancing binary search tree used by the CFS to store runnable tasks sorted by `vruntime` for O(log N) insertion and deletion.
+*   **vruntime**: Virtual Runtime. A counter that tracks how much time a task has spent running on the CPU, weighted by its priority (nice value).
+*   **Green Threads**: User-space threads managed by a runtime (like Go) rather than the OS kernel. They are lighter but cannot run in parallel on multiple cores unless the runtime schedules them onto multiple OS threads.

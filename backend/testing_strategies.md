@@ -49,3 +49,12 @@ Faking external dependencies.
 *   **Red**: Write a failing test.
 *   **Green**: Write just enough code to pass.
 *   **Refactor**: Clean up the code while keeping tests green.
+
+## Glossary
+
+*   **E2E (End-to-End) Tests**: Tests that simulate a real user scenario from start to finish (e.g., controlling a browser) to verify the entire system works together.
+*   **Fixture**: A fixed state of a set of objects used as a baseline for running tests (e.g., a test database with known data).
+*   **Integration Tests**: Tests that verify different modules or services work correctly when combined (e.g., API server talking to Database).
+*   **Mocking**: Replacing a real object (like a payment gateway) with a simulated implementation to isolate the unit being tested.
+*   **TDD (Test Driven Development)**: A software development process where you write a failing test before writing the code to make it pass.
+*   **Unit Tests**: Tests that verify the behavior of a small, isolated piece of code (like a single function) without external dependencies.
